@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1117">
+<title>ShadowPro — Shadow every sentence</title>
+<meta name="description" content="Paste a YouTube link, play it sentence by sentence, record yourself and compare with the original. No sign-up, no AI scoring.">
+<link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg">
+<link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+<div class="app" id="app">
+
+  <header class="app-header">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <div class="brand-text">
+        <h1 class="brand-name">ShadowPro</h1>
+        <p class="brand-tag" data-i18n="tagline">Shadow every sentence.</p>
+      </div>
+    </div>
+    <div class="lang" role="group" aria-label="Language" data-i18n-aria="langLabel">
+      <button type="button" class="lang-btn" data-lang="en">EN</button>
+      <button type="button" class="lang-btn" data-lang="zh">中文</button>
+      <button type="button" class="lang-btn" data-lang="vi">VI</button>
+      <button type="button" class="lang-btn" data-lang="id">ID</button>
+    </div>
+  </header>
+
+  <main class="app-main">
+
+    <!-- ============================ home ============================ -->
+    <section class="view is-active" id="view-home" data-view="home">
+      <p class="eyebrow" data-i18n="homeEyebrow">Sentence-by-sentence shadowing</p>
+      <h2 class="hero" data-i18n="hero">Paste a YouTube link, shadow every sentence</h2>
+      <p class="lede" data-i18n="lede">The video pauses after each line. You repeat it, record yourself, and compare with the original voice.</p>
+
+      <form class="url-form" id="url-form" novalidate>
+        <label class="field-label" for="url-input" data-i18n="urlLabel">YouTube link</label>
+        <div class="url-row">
+          <input id="url-input" class="url-input" type="text" inputmode="url" autocomplete="off" spellcheck="false"
+                 placeholder="https://www.youtube.com/watch?v=…" data-i18n-ph="urlPlaceholder"
+                 aria-describedby="url-error">
+          <button type="button" class="btn btn-ghost btn-icon" id="paste-btn" data-i18n-aria="paste">
+            <span class="icon-clip" aria-hidden="true"></span>
+            <span class="sr-only" data-i18n="paste">Paste</span>
+          </button>
+        </div>
+        <p class="error" id="url-error" role="alert" hidden></p>
+        <button type="submit" class="btn btn-primary btn-block" data-i18n="start">Start shadowing</button>
+      </form>
+
+      <button type="button" class="link-btn" id="sample-btn" data-i18n="sampleCta">Or open the sample lesson (no video needed)</button>
+
+      <ol class="steps">
+        <li>
+          <span class="step-num">1</span>
+          <div>
+            <strong data-i18n="step1Title">Paste a link</strong>
+            <p data-i18n="step1Body">watch, shorts and youtu.be links all work. The video stays on YouTube.</p>
+          </div>
+        </li>
+        <li>
+          <span class="step-num">2</span>
+          <div>
+            <strong data-i18n="step2Title">Play one line at a time</strong>
+            <p data-i18n="step2Body">The player stops at the end of every sentence, so you can repeat it without chasing the pause button.</p>
+          </div>
+        </li>
+        <li>
+          <span class="step-num">3</span>
+          <div>
+            <strong data-i18n="step3Title">Record and compare</strong>
+            <p data-i18n="step3Body">Record up to 30 seconds, then switch between your voice and the original line.</p>
+          </div>
+        </li>
+      </ol>
+
+      <section class="panel">
+        <h3 class="panel-title" data-i18n="fallbackTitle">Where the subtitles come from</h3>
+        <ul class="source-list">
+          <li><span class="src-tag" data-i18n="sourceAutoShort">Auto</span><span data-i18n="fallbackAuto">We try YouTube's public caption endpoints first. Browsers block most of these requests, so failure is normal.</span></li>
+          <li><span class="src-tag" data-i18n="sourcePasteShort">Paste</span><span data-i18n="fallbackPaste">Paste an SRT, VTT or plain text file — one line per sentence — and it is parsed in your browser.</span></li>
+          <li><span class="src-tag" data-i18n="sourceSampleShort">Sample</span><span data-i18n="fallbackSample">A built-in 24-line lesson is always available, so the practice flow never dead-ends.</span></li>
+        </ul>
+      </section>
+    </section>
+
+    <!-- ============================ import ============================ -->
+    <section class="view" id="view-import" data-view="import" hidden>
+      <div class="view-top">
+        <button type="button" class="btn btn-ghost btn-icon" id="import-back" data-i18n-aria="back">
+          <span class="icon-back" aria-hidden="true"></span>
+          <span class="sr-only" data-i18n="back">Back</span>
+        </button>
+        <h2 class="view-title" data-i18n="importTitle">Add subtitles manually</h2>
+      </div>
+
+      <p class="notice notice-warn" id="import-reason" data-i18n="importReason">Automatic captions could not be loaded. This is expected: YouTube blocks most cross-origin caption requests, and many videos have no public captions at all.</p>
+
+      <label class="field-label" for="subs-input" data-i18n="importLabel">Subtitles</label>
+      <textarea id="subs-input" class="subs-input" rows="9" spellcheck="false"
+                placeholder="1&#10;00:00:01,000 --> 00:00:04,200&#10;This is the first line.&#10;&#10;…or paste one sentence per line."
+                data-i18n-ph="importPlaceholder"></textarea>
+      <p class="hint" data-i18n="importHint">Accepts SRT, VTT, YouTube's XML export, or one sentence per line. Plain text gets estimated timings.</p>
+      <p class="error" id="subs-error" role="alert" hidden></p>
+
+      <div class="btn-row">
+        <button type="button" class="btn btn-primary" id="use-pasted" data-i18n="usePasted">Use these subtitles</button>
+        <button type="button" class="btn btn-secondary" id="use-sample" data-i18n="useSample">Use the sample lesson</button>
+      </div>
+    </section>
+
+    <!-- ============================ practice ============================ -->
+    <section class="view view-practice" id="view-practice" data-view="practice" hidden>
+      <div class="view-top">
+        <button type="button" class="btn btn-ghost btn-icon" id="practice-back" data-i18n-aria="back">
+          <span class="icon-back" aria-hidden="true"></span>
+          <span class="sr-only" data-i18n="back">Back</span>
+        </button>
+        <div class="video-meta">
+          <span class="video-label" data-i18n="videoLabel">YouTube video</span>
+          <span class="video-id" id="video-id">—</span>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="finish-btn" data-i18n="finish">Finish</button>
+      </div>
+
+      <div class="player-shell">
+        <div class="player-frame" id="player-frame">
+          <div class="player-placeholder" id="player-placeholder" data-i18n="playerLoading">Loading the YouTube player…</div>
+        </div>
+      </div>
+      <p class="notice notice-muted" id="player-notice" hidden></p>
+
+      <div class="source-switch" role="group" aria-label="Subtitle source" data-i18n-aria="sourceGroup">
+        <button type="button" class="chip" data-source="auto" data-i18n="sourceAuto">Auto</button>
+        <button type="button" class="chip" data-source="paste" data-i18n="sourcePaste">Paste</button>
+        <button type="button" class="chip" data-source="sample" data-i18n="sourceSample">Sample</button>
+        <span class="source-status" id="source-status"></span>
+      </div>
+
+      <div class="cue-card" id="cue-card">
+        <p class="cue-text" id="cue-text">—</p>
+        <p class="cue-meta"><span id="cue-progress">0 / 0</span></p>
+      </div>
+
+      <div class="controls">
+        <button type="button" class="btn btn-ctrl btn-icon" id="prev-btn" data-i18n-aria="prev" disabled>
+          <span class="icon-prev" aria-hidden="true"></span>
+          <span class="sr-only" data-i18n="prev">Previous</span>
+        </button>
+        <button type="button" class="btn btn-primary btn-play" id="play-btn" data-i18n="playSentence">Play this line</button>
+        <button type="button" class="btn btn-ctrl btn-icon" id="loop-btn" aria-pressed="false" data-i18n-aria="loop" disabled>
+          <span class="icon-loop" aria-hidden="true"></span>
+          <span class="sr-only" data-i18n="loop">Loop</span>
+        </button>
+        <button type="button" class="btn btn-ctrl btn-icon" id="next-btn" data-i18n-aria="next" disabled>
+          <span class="icon-next" aria-hidden="true"></span>
+          <span class="sr-only" data-i18n="next">Next</span>
+        </button>
+      </div>
+
+      <div class="speed-row">
+        <span class="speed-label" data-i18n="speed">Speed</span>
+        <div class="segmented" role="group" aria-label="Playback speed" data-i18n-aria="speed">
+          <button type="button" class="seg" data-rate="0.5" aria-pressed="false">0.5×</button>
+          <button type="button" class="seg" data-rate="0.75" aria-pressed="false">0.75×</button>
+          <button type="button" class="seg is-on" data-rate="1" aria-pressed="true">1×</button>
+        </div>
+      </div>
+
+      <section class="rec-area">
+        <div class="rec-head">
+          <span class="rec-dot" id="rec-dot" aria-hidden="true"></span>
+          <span class="rec-label" id="rec-label" data-i18n="recReady">Ready to record</span>
+          <span class="rec-timer" id="rec-timer">0.0s</span>
+        </div>
+        <div class="rec-actions">
+          <button type="button" class="btn btn-record" id="record-btn" data-i18n="record">Record</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="play-mine" data-i18n="playMine" disabled>My recording</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="play-original" data-i18n="playOriginal">Original</button>
+        </div>
+        <p class="rec-hint" data-i18n="recHint">Up to 30 seconds per line. Re-recording replaces the previous take.</p>
+        <p class="error" id="rec-error" role="alert" hidden></p>
+      </section>
+    </section>
+
+    <!-- ============================ done ============================ -->
+    <section class="view" id="view-done" data-view="done" hidden>
+      <h2 class="hero" data-i18n="doneTitle">Session finished</h2>
+      <p class="lede" data-i18n="doneLede">Here is what you did in this session. Nothing is uploaded anywhere — the numbers come from this browser only.</p>
+      <dl class="stats">
+        <div><dt data-i18n="doneSentences">Lines practised</dt><dd id="stat-sentences">0</dd></div>
+        <div><dt data-i18n="doneRecordings">Recordings made</dt><dd id="stat-recordings">0</dd></div>
+        <div><dt data-i18n="doneTime">Time on task</dt><dd id="stat-time">0:00</dd></div>
+      </dl>
+      <button type="button" class="btn btn-primary btn-block" id="restart-btn" data-i18n="restart">Start again</button>
+      <p class="hint" data-i18n="doneHint">Progress is stored in this browser per video, so reopening the same link resumes where you stopped.</p>
+    </section>
+
+  </main>
+
+  <footer class="app-footer">
+    <h2 class="footer-title" data-i18n="disclaimerTitle">Before you start / 使用前必读</h2>
+    <ul class="footer-list">
+      <li>
+        <span class="footer-lang">EN</span>
+        <p>You need a network that can reach YouTube. In mainland China the player will not load unless you can reach YouTube yourself, and the video stays on YouTube — this tool only embeds it.</p>
+      </li>
+      <li>
+        <span class="footer-lang">中文</span>
+        <p>需要能够访问 YouTube 的网络环境。在中国大陆，若无法访问 YouTube，播放器不会加载；视频始终在 YouTube 上播放，本工具只做嵌入。</p>
+      </li>
+      <li>
+        <span class="footer-lang">EN</span>
+        <p>Automatic captions depend on YouTube's public endpoints and on browser cross-origin rules. They often fail. When they do, paste an SRT/VTT file or use the built-in sample.</p>
+      </li>
+      <li>
+        <span class="footer-lang">中文</span>
+        <p>字幕自动获取受 YouTube 公开接口限制与浏览器跨域策略影响，经常失败。失败时可手动粘贴 SRT / VTT 字幕，或直接使用内置示例。</p>
+      </li>
+      <li>
+        <span class="footer-lang">EN</span>
+        <p>This tool does not provide AI pronunciation scoring. There is no score, no accuracy percentage and no grading — it gives you line-by-line looping, your own recording, and an A/B against the original.</p>
+      </li>
+      <li>
+        <span class="footer-lang">中文</span>
+        <p>本工具不提供 AI 发音评分：没有分数、没有准确率百分比、不做评级。它提供的是逐句循环、你自己的录音，以及与原声的 A/B 对比。</p>
+      </li>
+    </ul>
+  </footer>
+</div>
+
+<script src="assets/js/i18n.js"></script>
+<script src="assets/js/subtitles.js"></script>
+<script src="assets/js/player.js"></script>
+<script src="assets/js/recorder.js"></script>
+<script src="assets/js/app.js"></script>
+</body>
+</html>

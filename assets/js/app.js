@@ -45,6 +45,7 @@
     player: null,
     playerFailed: false,
     baseUntimed: false,
+    autoUnavailable: false,
     done: [],
     sessionDone: {},
     recordings: {},
@@ -87,6 +88,9 @@
     el.translateToggle = $('translate-toggle');
     el.subsInput = $('subs-input');
     el.subsError = $('subs-error');
+    el.fileInput = $('subs-file');
+    el.fileName = $('file-name');
+    el.uploadError = $('upload-error');
     el.usePasted = $('use-pasted');
     el.useSample = $('use-sample');
     el.importBack = $('import-back');
@@ -384,6 +388,8 @@
         ? t('sourceAuto')
         : state.source === 'paste'
         ? t('statusManual')
+        : state.source === 'file'
+        ? t('statusFile')
         : state.source === 'sample'
         ? t('statusSample')
         : t('noCues');
@@ -663,15 +669,91 @@
         if (cues && cues.length) {
           setBaseCues(cues, 'auto');
         } else {
-          if (el.sourceStatus) el.sourceStatus.textContent = t('autoFailed');
+          markAutoUnavailable();
           showView('import');
           setError(el.subsError, '');
         }
       })
       .catch(function () {
-        if (el.sourceStatus) el.sourceStatus.textContent = t('autoFailed');
+        markAutoUnavailable();
         showView('import');
       });
+  }
+
+  var MAX_FILE_BYTES = 5 * 1024 * 1024;
+  var ALLOWED_EXT = ['srt', 'vtt', 'txt', 'ass'];
+
+  function resetFileInput() {
+    if (el.fileInput) el.fileInput.value = '';
+  }
+
+  function fileExt(name) {
+    var parts = String(name || '').toLowerCase().split('.');
+    return parts.length > 1 ? parts.pop() : '';
+  }
+
+  function handleFile(file) {
+    if (!file) return;
+    setError(el.uploadError, '');
+    if (el.fileName) {
+      el.fileName.textContent = file.name;
+      el.fileName.hidden = false;
+    }
+
+    if (ALLOWED_EXT.indexOf(fileExt(file.name)) === -1) {
+      setError(el.uploadError, t('errFileType'));
+      resetFileInput();
+      return;
+    }
+    if (file.size > MAX_FILE_BYTES) {
+      setError(el.uploadError, t('errFileSize'));
+      resetFileInput();
+      return;
+    }
+    if (!file.size) {
+      setError(el.uploadError, t('errFileEmpty'));
+      resetFileInput();
+      return;
+    }
+
+    var reader = new FileReader();
+    reader.onerror = function () {
+      setError(el.uploadError, t('errFileNoCues'));
+      resetFileInput();
+    };
+    reader.onload = function () {
+      var text = String(reader.result || '');
+      if (!text.trim()) {
+        setError(el.uploadError, t('errFileEmpty'));
+        resetFileInput();
+        return;
+      }
+      var cues = SUBS.parseSubtitles(text);
+      var ext = fileExt(file.name);
+      var needsTimeline = ext === 'srt' || ext === 'vtt' || ext === 'ass';
+      var hasTimeline = cues.some(function (cue) {
+        return !cue.untimed;
+      });
+      if (!cues.length || (needsTimeline && !hasTimeline)) {
+        setError(el.uploadError, t('errFileNoCues'));
+        resetFileInput();
+        return;
+      }
+      resetFileInput();
+      setBaseCues(cues, 'file');
+      flashNotice(t('uploadOk'));
+    };
+    reader.readAsText(file, 'utf-8');
+  }
+
+  function markAutoUnavailable() {
+    state.autoUnavailable = true;
+    var chip = document.querySelector('.chip[data-source="auto"]');
+    if (chip) {
+      chip.disabled = true;
+      chip.setAttribute('aria-disabled', 'true');
+    }
+    if (el.sourceStatus) el.sourceStatus.textContent = t('autoDisabled');
   }
 
   function usePasted() {
@@ -771,6 +853,13 @@
       });
     }
 
+    if (el.fileInput) {
+      el.fileInput.addEventListener('change', function () {
+        var file = el.fileInput.files && el.fileInput.files[0];
+        handleFile(file);
+      });
+    }
+
     if (el.sampleBtn) el.sampleBtn.addEventListener('click', startSample);
     if (el.usePasted) el.usePasted.addEventListener('click', usePasted);
     if (el.useSample) {
@@ -865,7 +954,11 @@
     }
 
     document.addEventListener('sp:lang', function () {
-      updateSourceUi();
+      if (state.autoUnavailable && state.source === 'none' && el.sourceStatus) {
+        el.sourceStatus.textContent = t('autoDisabled');
+      } else {
+        updateSourceUi();
+      }
       updateTranslateButton();
       if (el.recLabel) {
         el.recLabel.textContent = state.recording

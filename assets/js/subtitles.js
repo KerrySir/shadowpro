@@ -266,12 +266,94 @@
     return cues;
   }
 
+
+  function parseAssTime(value) {
+    var parts = String(value || '').trim().split(':');
+    if (parts.length !== 3) return NaN;
+    var h = parseFloat(parts[0]);
+    var m = parseFloat(parts[1]);
+    var sec = parseFloat(parts[2]);
+    if (!isFinite(h) || !isFinite(m) || !isFinite(sec)) return NaN;
+    return h * 3600 + m * 60 + sec;
+  }
+
+  /** Best-effort ASS/SSA parsing: Dialogue lines, override tags stripped. */
+  function parseAss(text) {
+    var columns = ['layer', 'start', 'end', 'style', 'name', 'marginl', 'marginr', 'marginv', 'effect', 'text'];
+    var cues = [];
+
+    String(text)
+      .replace(/\r\n?/g, '\n')
+      .split('\n')
+      .forEach(function (line) {
+        var trimmed = line.trim();
+        var format = trimmed.match(/^Format:\s*(.+)$/i);
+        if (format) {
+          columns = format[1].split(',').map(function (cell) {
+            return cell.trim().toLowerCase();
+          });
+          return;
+        }
+        var dialogue = trimmed.match(/^Dialogue:\s*(.+)$/i);
+        if (!dialogue) return;
+
+        var rest = dialogue[1];
+        var parts = [];
+        for (var i = 0; i < columns.length - 1; i += 1) {
+          var comma = rest.indexOf(',');
+          if (comma === -1) break;
+          parts.push(rest.slice(0, comma));
+          rest = rest.slice(comma + 1);
+        }
+        parts.push(rest);
+
+        var startIndex = columns.indexOf('start');
+        var endIndex = columns.indexOf('end');
+        var textIndex = columns.indexOf('text');
+        if (startIndex < 0 || endIndex < 0 || textIndex < 0) {
+          startIndex = 1;
+          endIndex = 2;
+          textIndex = columns.length - 1;
+        }
+
+        var start = parseAssTime(parts[startIndex]);
+        var end = parseAssTime(parts[endIndex]);
+        var bodyLines = String(parts[textIndex] || '')
+          .replace(/\{[^}]*\}/g, '')
+          .replace(/\\[Nn]/g, '\n')
+          .replace(/\\h/g, ' ')
+          .split('\n')
+          .map(function (piece) {
+            return piece.replace(/\s+/g, ' ').trim();
+          })
+          .filter(Boolean);
+
+        if (!isFinite(start) || !isFinite(end) || end <= start || !bodyLines.length) return;
+
+        var split = splitForTranslation(bodyLines);
+        var english = split.foreign.join(' ');
+        var chinese = split.cjk.join(' ');
+        cues.push({
+          start: start,
+          end: end,
+          text: english || chinese,
+          zh: english ? chinese : '',
+          untimed: false
+        });
+      });
+
+    return pairBilingual(cues);
+  }
+
   function parseSubtitles(raw) {
     var text = String(raw || '').replace(/\r\n?/g, '\n').trim();
     if (!text) return [];
 
     var cues = [];
-    if (/^WEBVTT/i.test(text) || text.indexOf('-->') > -1) {
+    if (/^\[script info\]|^\[events\]|^\s*dialogue:/im.test(text)) {
+      cues = parseAss(text);
+    }
+    if (!cues.length && (/^WEBVTT/i.test(text) || text.indexOf('-->') > -1)) {
       cues = parseTimedBlocks(text);
     }
     if (!cues.length && /<transcript[\s>]|<text[\s>]/i.test(text)) {

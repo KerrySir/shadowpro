@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#14171E"/>
+      <stop offset="100%" stop-color="#2A1710"/>
+    </linearGradient>
+    <radialGradient id="skin" cx="34%" cy="28%" r="84%">
+      <stop offset="0%" stop-color="#FFD69F"/>
+      <stop offset="46%" stop-color="#FFA65C"/>
+      <stop offset="100%" stop-color="#DF5A19"/>
+    </radialGradient>
+    <linearGradient id="snout" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFF1D4"/>
+      <stop offset="100%" stop-color="#FFCB80"/>
+    </linearGradient>
+    <linearGradient id="fire" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0%" stop-color="#FF3E0C"/>
+      <stop offset="48%" stop-color="#FF9A16"/>
+      <stop offset="100%" stop-color="#FFED8F"/>
+    </linearGradient>
+    <linearGradient id="fire2" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0%" stop-color="#FF6A16"/>
+      <stop offset="100%" stop-color="#FFF6C4"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+
+  <!-- 尾巴 -->
+  <path d="M322 372 q44 40 100 16 q-6 44 -64 50 q-46 4 -54 -32 z" fill="#DF5A19"/>
+  <!-- 尾巴火焰 -->
+  <path d="M414 352 q50 -26 36 -78 q50 36 32 86 q-16 44 -66 48 q16 -30 -2 -56 z" fill="url(#fire)"/>
+  <path d="M421 344 q26 -16 19 -46 q28 20 17 50 q-9 24 -35 26 q7 -16 -1 -30 z" fill="url(#fire2)"/>
+
+  <!-- 头部 -->
+  <ellipse cx="216" cy="282" rx="134" ry="128" fill="url(#skin)"/>
+  <!-- 吻部 -->
+  <ellipse cx="238" cy="348" rx="78" ry="56" fill="url(#snout)"/>
+
+  <!-- 头顶火焰 -->
+  <path d="M206 96 q-34 40 -14 68 q11 15 28 15 q19 0 28 -16 q18 -30 -18 -67 q-12 19 -24 0 z" fill="url(#fire)"/>
+  <path d="M208 132 q-15 22 -6 37 q5 9 14 9 q10 0 14 -10 q8 -18 -9 -36 q-6 10 -13 0 z" fill="url(#fire2)" opacity="0.92"/>
+
+  <!-- 眼睛 -->
+  <ellipse cx="166" cy="262" rx="30" ry="35" fill="#191B22"/>
+  <ellipse cx="270" cy="262" rx="30" ry="35" fill="#191B22"/>
+  <circle cx="156" cy="249" r="10.5" fill="#FFFFFF"/>
+  <circle cx="260" cy="249" r="10.5" fill="#FFFFFF"/>
+  <circle cx="176" cy="277" r="5" fill="#FFFFFF" opacity="0.68"/>
+  <circle cx="280" cy="277" r="5" fill="#FFFFFF" opacity="0.68"/>
+  <!-- 眼睑 -->
+  <path d="M136 240 q30 -20 60 -2" fill="none" stroke="#C9521A" stroke-width="7" stroke-linecap="round" opacity="0.55"/>
+  <path d="M240 240 q30 -20 60 -2" fill="none" stroke="#C9521A" stroke-width="7" stroke-linecap="round" opacity="0.55"/>
+
+  <!-- 鼻孔 -->
+  <ellipse cx="222" cy="330" rx="7" ry="5" fill="#B84512" opacity="0.55"/>
+  <ellipse cx="254" cy="330" rx="7" ry="5" fill="#B84512" opacity="0.55"/>
+
+  <!-- 嘴 + 小尖牙 -->
+  <path d="M200 358 q38 26 76 -2" fill="none" stroke="#A83D10" stroke-width="9" stroke-linecap="round"/>
+  <path d="M222 368 l9 16 l10 -13 z" fill="#FFFFFF"/>
+
+  <!-- 腮红 -->
+  <ellipse cx="112" cy="322" rx="24" ry="14" fill="#FF6B42" opacity="0.3"/>
+  <ellipse cx="322" cy="322" rx="24" ry="14" fill="#FF6B42" opacity="0.3"/>
+</svg>

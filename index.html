@@ -6,7 +6,9 @@
 <meta name="theme-color" content="#0d1117">
 <title>ShadowPro — Shadow every sentence</title>
 <meta name="description" content="Paste a YouTube link, play it sentence by sentence, record yourself and compare with the original. No sign-up, no AI scoring.">
-<link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg">
+<link rel="icon" type="image/svg+xml" href="assets/img/charmander.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/img/favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/img/apple-touch-icon.png">
 <link rel="stylesheet" href="assets/css/app.css">
 </head>
 <body>
@@ -100,14 +102,48 @@
         <h2 class="view-title" data-i18n="importTitle">Add subtitles manually</h2>
       </div>
 
-      <p class="notice notice-warn" id="import-reason" data-i18n="importReason">Automatic captions could not be loaded. This is expected: YouTube blocks most cross-origin caption requests, and many videos have no public captions at all.</p>
+      <p class="notice notice-warn" id="import-reason" data-i18n="importReason">Your browser cannot read YouTube captions directly. Reason: cross-origin restrictions — the caption file lives on YouTube's servers and the browser blocks that request.</p>
 
-      <label class="field-label" for="subs-input" data-i18n="importLabel">Subtitles</label>
-      <textarea id="subs-input" class="subs-input" rows="9" spellcheck="false"
-                placeholder="1&#10;00:00:01,000 --> 00:00:04,200&#10;This is the first line.&#10;&#10;…or paste one sentence per line."
-                data-i18n-ph="importPlaceholder"></textarea>
-      <p class="hint" data-i18n="importHint">Accepts SRT, VTT, YouTube's XML export, or one sentence per line. Plain text gets estimated timings.</p>
-      <p class="error" id="subs-error" role="alert" hidden></p>
+      <h3 class="methods-title" data-i18n="methodsTitle">Three ways to get subtitles, most reliable first</h3>
+      <ol class="methods">
+        <li>
+          <span class="method-num">1</span>
+          <div class="method-body">
+            <strong data-i18n="method1Title">Download the subtitle file</strong>
+            <p data-i18n="method1Body">On the YouTube watch page open Show transcript, or look for an .srt/.vtt in the description or on a subtitle site. Then upload the file below.</p>
+          </div>
+        </li>
+        <li>
+          <span class="method-num">2</span>
+          <div class="method-body">
+            <strong data-i18n="method2Title">Paste the subtitle text</strong>
+            <p data-i18n="method2Body">Copy the text (SRT, VTT, or one sentence per line) into the box below and press Use these subtitles.</p>
+          </div>
+        </li>
+        <li>
+          <span class="method-num">3</span>
+          <div class="method-body">
+            <strong data-i18n="method3Title">Practise with the sample lesson</strong>
+            <p data-i18n="method3Body">Use the built-in 24-line lesson to get the rhythm first, then come back with your own material.</p>
+          </div>
+        </li>
+      </ol>
+
+      <div class="upload-block">
+        <span class="field-label" data-i18n="uploadLabel">Upload a subtitle file</span>
+        <input type="file" id="subs-file" class="file-input" accept=".srt,.vtt,.txt,.ass" aria-label="Upload a subtitle file">
+        <label class="btn btn-primary btn-block upload-btn" for="subs-file" id="upload-label" data-i18n="uploadButton">Choose a file</label>
+        <p class="hint" data-i18n="uploadHint">SRT, VTT, TXT or ASS · up to 5 MB</p>
+        <p class="file-name" id="file-name" hidden></p>
+        <p class="error" id="upload-error" role="alert" hidden></p>
+      </div>
+
+      <div class="paste-block">
+        <label class="field-label" for="subs-input" data-i18n="importLabel">Subtitles</label>
+        <textarea id="subs-input" class="subs-input" rows="7" spellcheck="false" placeholder="1&#10;00:00:01,000 --&gt; 00:00:04,200&#10;This is the first line.&#10;&#10;…or paste one sentence per line." data-i18n-ph="importPlaceholder"></textarea>
+        <p class="hint" data-i18n="importHint">Accepts SRT, VTT, YouTube's XML export, or one sentence per line. Plain text gets estimated timings.</p>
+        <p class="error" id="subs-error" role="alert" hidden></p>
+      </div>
 
       <div class="btn-row">
         <button type="button" class="btn btn-primary" id="use-pasted" data-i18n="usePasted">Use these subtitles</button>

@@ -51,6 +51,19 @@
       micRequest: 'Requesting microphone…',
       record: 'Record',
       reRecord: 'Re-record',
+      errVideoLink: 'That is a video link, not subtitles. Paste an SRT/VTT subtitle file, or switch to the sample lesson.',
+      noTimeline: 'These subtitles have no timeline, so lines cannot be located. Paste an SRT/VTT with timestamps, or use the sample.',
+      sizeLabel: 'Sentence length',
+      sizeShort: 'Short',
+      sizeStandard: 'Standard',
+      sizeLong: 'Long',
+      translateShow: 'Show translation',
+      translateHide: 'Hide translation',
+      noTranslation: 'No translation yet',
+      myRecording: 'My recording',
+      currentLine: 'Current line',
+      playing: 'Playing…',
+      deleteRecording: 'Delete',
       playMine: 'My recording',
       playOriginal: 'Original',
       recHint: 'Up to 30 seconds per line. Re-recording replaces the previous take.',
@@ -131,6 +144,19 @@
       micRequest: '正在请求麦克风…',
       record: '录音',
       reRecord: '重录',
+      errVideoLink: '这是视频链接，不是字幕。请粘贴 SRT/VTT 字幕文本，或改用示例。',
+      noTimeline: '这批字幕没有时间轴，无法定位到句子。请粘贴带时间轴的 SRT/VTT，或使用示例。',
+      sizeLabel: '句子长度',
+      sizeShort: '短',
+      sizeStandard: '标准',
+      sizeLong: '长',
+      translateShow: '显示翻译',
+      translateHide: '隐藏翻译',
+      noTranslation: '暂无译文',
+      myRecording: '我的录音',
+      currentLine: '当前句',
+      playing: '播放中…',
+      deleteRecording: '删除',
       playMine: '我的录音',
       playOriginal: '原声',
       recHint: '每句最长 30 秒，重新录音会覆盖上一次。',
@@ -211,6 +237,19 @@
       micRequest: 'Đang yêu cầu quyền micro…',
       record: 'Ghi âm',
       reRecord: 'Ghi lại',
+      errVideoLink: 'Đây là liên kết video, không phải phụ đề. Hãy dán tệp phụ đề SRT/VTT, hoặc dùng bài mẫu.',
+      noTimeline: 'Phụ đề này không có mốc thời gian nên không thể định vị từng câu. Hãy dán SRT/VTT có thời gian, hoặc dùng bài mẫu.',
+      sizeLabel: 'Độ dài câu',
+      sizeShort: 'Ngắn',
+      sizeStandard: 'Tiêu chuẩn',
+      sizeLong: 'Dài',
+      translateShow: 'Hiện bản dịch',
+      translateHide: 'Ẩn bản dịch',
+      noTranslation: 'Chưa có bản dịch',
+      myRecording: 'Bản ghi của tôi',
+      currentLine: 'Câu hiện tại',
+      playing: 'Đang phát…',
+      deleteRecording: 'Xóa',
       playMine: 'Bản ghi của tôi',
       playOriginal: 'Bản gốc',
       recHint: 'Tối đa 30 giây mỗi câu. Ghi lại sẽ thay bản trước.',
@@ -291,6 +330,19 @@
       micRequest: 'Meminta izin mikrofon…',
       record: 'Rekam',
       reRecord: 'Rekam ulang',
+      errVideoLink: 'Itu tautan video, bukan subtitel. Tempel berkas subtitel SRT/VTT, atau pakai pelajaran contoh.',
+      noTimeline: 'Subtitel ini tidak punya garis waktu, jadi kalimat tidak bisa dilompati. Tempel SRT/VTT bertimestamp, atau pakai contoh.',
+      sizeLabel: 'Panjang kalimat',
+      sizeShort: 'Pendek',
+      sizeStandard: 'Standar',
+      sizeLong: 'Panjang',
+      translateShow: 'Tampilkan terjemahan',
+      translateHide: 'Sembunyikan terjemahan',
+      noTranslation: 'Belum ada terjemahan',
+      myRecording: 'Rekaman saya',
+      currentLine: 'Kalimat saat ini',
+      playing: 'Memutar…',
+      deleteRecording: 'Hapus',
       playMine: 'Rekaman saya',
       playOriginal: 'Asli',
       recHint: 'Maksimal 30 detik per baris. Merekam ulang menggantikan rekaman sebelumnya.',
@@ -373,11 +425,8 @@
       if (value) node.setAttribute('aria-label', value);
     });
 
-    Array.prototype.forEach.call(document.querySelectorAll('.lang-btn'), function (btn) {
-      var on = btn.getAttribute('data-lang') === current;
-      btn.classList.toggle('is-on', on);
-      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-    });
+    var select = document.getElementById('lang-select');
+    if (select && select.value !== current) select.value = current;
 
     document.documentElement.setAttribute('lang', current === 'zh' ? 'zh-CN' : current);
   }

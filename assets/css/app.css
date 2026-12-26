@@ -152,39 +152,6 @@ textarea {
   text-overflow: ellipsis;
 }
 
-.lang {
-  display: flex;
-  gap: 2px;
-  flex: none;
-  padding: 2px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel);
-}
-
-.lang-btn {
-  min-width: 44px;
-  height: 44px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-dim);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease;
-}
-
-.lang-btn:hover {
-  color: var(--text);
-  background: var(--panel-2);
-}
-
-.lang-btn.is-on {
-  background: var(--accent);
-  color: var(--accent-ink);
-}
 
 .app-main {
   flex: 1 0 auto;
@@ -984,4 +951,190 @@ textarea {
     animation-duration: 0.001ms !important;
     transition-duration: 0.001ms !important;
   }
+}
+.lang-field {
+  position: relative;
+  flex: none;
+}
+
+.lang-select {
+  appearance: none;
+  -webkit-appearance: none;
+  height: var(--tap);
+  min-width: 112px;
+  max-width: 136px;
+  padding: 0 24px 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background-color: var(--panel);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-overflow: ellipsis;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-dim) 50%),
+    linear-gradient(135deg, var(--text-dim) 50%, transparent 50%);
+  background-position: calc(100% - 14px) 19px, calc(100% - 9px) 19px;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+
+.lang-select:hover {
+  border-color: #3a4a5c;
+}
+
+.lang-select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.16);
+}
+
+.cue-zh {
+  font-size: clamp(14px, 3.9vw, 17px);
+  line-height: 1.5;
+  color: #a9b8c8;
+  border-top: 1px solid var(--line-soft);
+  padding-top: 9px;
+  overflow-wrap: anywhere;
+}
+
+.cue-zh.is-missing {
+  color: var(--text-mute);
+  font-style: italic;
+}
+
+.display-opts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.opt-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.opt-label {
+  font-size: 12px;
+  color: var(--text-mute);
+  white-space: nowrap;
+}
+
+.mini-select {
+  appearance: none;
+  -webkit-appearance: none;
+  height: var(--tap);
+  min-width: 104px;
+  padding: 0 24px 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background-color: var(--panel);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-dim) 50%),
+    linear-gradient(135deg, var(--text-dim) 50%, transparent 50%);
+  background-position: calc(100% - 14px) 19px, calc(100% - 9px) 19px;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+
+.mini-select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.16);
+}
+
+.toggle-btn {
+  min-height: var(--tap);
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text-dim);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.toggle-btn:hover {
+  color: var(--text);
+  background: var(--panel-2);
+}
+
+.toggle-btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(74, 222, 128, 0.12);
+}
+
+.my-rec {
+  margin-top: 12px;
+  padding: 11px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel-2);
+}
+
+.my-rec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.my-rec-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.my-rec-duration {
+  font-size: 12.5px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.my-rec-ref {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-dim);
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+
+.my-rec-label {
+  display: block;
+  font-size: 11px;
+  color: var(--text-mute);
+  margin-bottom: 2px;
+}
+
+.my-rec-text {
+  color: var(--text);
+}
+
+.my-rec-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.my-rec-actions .btn {
+  flex: 1 1 96px;
+}
+
+.btn.is-playing {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
 }

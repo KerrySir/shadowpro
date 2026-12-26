@@ -1,4 +1,4 @@
-/* ShadowPro application: views, playback control, recording, progress. */
+/* ShadowPro application: views, cue pipeline, playback, recording, progress. */
 (function () {
   'use strict';
 
@@ -9,28 +9,53 @@
   var t = I18N.t;
 
   var MAX_RECORD_MS = 30000;
+  var KEY_SIZE = 'shadowpro.size';
+  var KEY_TRANSLATE = 'shadowpro.translate';
+
+  function readStored(key, fallback) {
+    try {
+      var value = window.localStorage.getItem(key);
+      return value === null ? fallback : value;
+    } catch (err) {
+      return fallback;
+    }
+  }
+
+  function writeStored(key, value) {
+    try {
+      window.localStorage.setItem(key, value);
+    } catch (err) {
+      /* storage unavailable */
+    }
+  }
 
   var state = {
     view: 'home',
     videoId: '',
     source: 'none',
+    baseCues: [],
     cues: [],
     index: 0,
+    size: ['short', 'standard', 'long'].indexOf(readStored(KEY_SIZE, 'standard')) > -1
+      ? readStored(KEY_SIZE, 'standard')
+      : 'standard',
+    translate: readStored(KEY_TRANSLATE, '1') !== '0',
     loop: false,
     rate: 1,
     player: null,
     playerFailed: false,
-    sampleMode: false,
+    baseUntimed: false,
     done: [],
     sessionDone: {},
     recordings: {},
     recordCount: 0,
+    recording: false,
+    recordingPending: false,
     sessionStart: Date.now(),
     ticker: null,
     audio: null,
-    recording: false,
-    recordingPending: false,
-    imported: ''
+    audioIndex: -1,
+    noticeTimer: null
   };
 
   var el = {};
@@ -51,12 +76,15 @@
     el.playerNotice = $('player-notice');
     el.videoId = $('video-id');
     el.cueText = $('cue-text');
+    el.cueZh = $('cue-zh');
     el.cueProgress = $('cue-progress');
     el.prevBtn = $('prev-btn');
     el.nextBtn = $('next-btn');
     el.playBtn = $('play-btn');
     el.loopBtn = $('loop-btn');
     el.speedBtns = document.querySelectorAll('.seg');
+    el.sizeSelect = $('size-select');
+    el.translateToggle = $('translate-toggle');
     el.subsInput = $('subs-input');
     el.subsError = $('subs-error');
     el.usePasted = $('use-pasted');
@@ -74,11 +102,17 @@
     el.playMine = $('play-mine');
     el.playOriginal = $('play-original');
     el.recError = $('rec-error');
+    el.myRec = $('my-rec');
+    el.myDuration = $('my-duration');
+    el.myRef = $('my-ref');
+    el.myPlay = $('my-play');
+    el.myRerecord = $('my-rerecord');
+    el.myDelete = $('my-delete');
     el.restartBtn = $('restart-btn');
     el.statSentences = $('stat-sentences');
     el.statRecordings = $('stat-recordings');
     el.statTime = $('stat-time');
-    el.langBtns = document.querySelectorAll('.lang-btn');
+    el.langSelect = $('lang-select');
   }
 
   /* --------------------------------------------------------------- helpers */
@@ -90,10 +124,7 @@
       view.classList.toggle('is-active', match);
       view.hidden = !match;
     });
-    var header = document.querySelector('.app-header');
-    if (header && name !== 'home') {
-      window.scrollTo({ top: 0, behavior: 'auto' });
-    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
   function setError(node, message) {
@@ -117,8 +148,31 @@
     }, 4200);
   }
 
+  function stickyNotice(message) {
+    if (!el.playerNotice) return;
+    if (state.noticeTimer) {
+      clearTimeout(state.noticeTimer);
+      state.noticeTimer = null;
+    }
+    el.playerNotice.textContent = message;
+    el.playerNotice.hidden = false;
+  }
+
+  function hideNotice() {
+    if (!el.playerNotice) return;
+    if (state.noticeTimer) {
+      clearTimeout(state.noticeTimer);
+      state.noticeTimer = null;
+    }
+    el.playerNotice.hidden = true;
+  }
+
+  function currentCue() {
+    return state.cues[state.index] || null;
+  }
+
   function progressKey() {
-    return 'shadowpro.progress.' + (state.videoId || 'sample');
+    return 'shadowpro.progress.' + (state.videoId || 'sample') + '.' + state.size;
   }
 
   function loadProgress() {
@@ -132,11 +186,7 @@
   }
 
   function saveProgress() {
-    try {
-      window.localStorage.setItem(progressKey(), JSON.stringify(state.done));
-    } catch (err) {
-      /* storage unavailable */
-    }
+    writeStored(progressKey(), JSON.stringify(state.done));
   }
 
   function markDone(index) {
@@ -148,10 +198,54 @@
     state.sessionDone[index] = true;
   }
 
+  function firstUndoneIndex() {
+    for (var i = 0; i < state.cues.length; i += 1) {
+      if (state.done.indexOf(i) === -1) return i;
+    }
+    return 0;
+  }
+
+  function indexAtTime(seconds) {
+    if (!state.cues.length) return 0;
+    var value = Number(seconds) || 0;
+    for (var i = 0; i < state.cues.length; i += 1) {
+      var cue = state.cues[i];
+      if (!cue.untimed && value >= cue.start && value < cue.end) return i;
+    }
+    var best = 0;
+    var bestDiff = Infinity;
+    state.cues.forEach(function (cue, index) {
+      var start = cue.untimed ? 0 : cue.start;
+      var diff = Math.abs(start - value);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        best = index;
+      }
+    });
+    return best;
+  }
+
+  function currentAnchor() {
+    if (state.player) {
+      var time = state.player.getTime();
+      if (time > 0) return time;
+    }
+    var cue = currentCue();
+    return cue ? cue.start : 0;
+  }
+
   /* ---------------------------------------------------------------- player */
 
   function applyRate() {
     if (state.player) state.player.setRate(state.rate);
+  }
+
+  function applyDurationIfPossible() {
+    var duration = state.player ? state.player.getDuration() : 0;
+    if (!duration || !state.baseUntimed || !state.baseCues.length) return false;
+    SUBS.assignTimings(state.baseCues, duration);
+    state.baseUntimed = false;
+    return true;
   }
 
   function initPlayer(videoId) {
@@ -161,7 +255,6 @@
       el.playerPlaceholder.hidden = false;
       el.playerPlaceholder.textContent = t('playerLoading');
     }
-    if (el.playerNotice) el.playerNotice.hidden = true;
 
     if (!videoId) {
       state.playerFailed = true;
@@ -189,6 +282,10 @@
         state.playerFailed = false;
         if (el.playerPlaceholder) el.playerPlaceholder.hidden = true;
         applyRate();
+        if (applyDurationIfPossible()) {
+          rebuildCues(true);
+          renderCue();
+        }
       })
       .catch(function () {
         state.player = null;
@@ -211,13 +308,12 @@
     stopTicker();
     state.ticker = setInterval(function () {
       var player = state.player;
-      var cue = state.cues[state.index];
+      var cue = currentCue();
       if (!player || !cue) {
         stopTicker();
         return;
       }
-      var now = player.getTime();
-      if (now >= cue.end - 0.06) {
+      if (player.getTime() >= cue.end - 0.06) {
         if (state.loop) {
           player.seek(cue.start + 0.02);
           player.play();
@@ -226,14 +322,19 @@
           player.pause();
           stopTicker();
           markDone(state.index);
+          renderCue();
         }
       }
     }, 80);
   }
 
   function playCue() {
-    var cue = state.cues[state.index];
+    var cue = currentCue();
     if (!cue) return;
+    if (cue.untimed) {
+      stickyNotice(t('noTimeline'));
+      return;
+    }
     if (!state.player) {
       flashNotice(state.videoId ? t('playerUnavailable') : t('sampleMode'));
       return;
@@ -244,28 +345,30 @@
     startTicker();
   }
 
-  function playOriginal() {
-    if (!state.player) {
-      flashNotice(state.videoId ? t('playerUnavailable') : t('sampleMode'));
-      return;
+  /* ------------------------------------------------------------ cue pipeline */
+
+  function rebuildCues(keepPosition) {
+    var anchor = keepPosition ? currentAnchor() : null;
+    state.cues = SUBS.mergeCues(state.baseCues, state.size);
+    if (anchor !== null) {
+      state.index = indexAtTime(anchor);
     }
-    playCue();
+    if (state.index >= state.cues.length) state.index = state.cues.length ? state.cues.length - 1 : 0;
   }
 
-  /* ------------------------------------------------------------------- cues */
-
-  function setCues(cues, source) {
-    state.cues = cues || [];
+  function setBaseCues(cues, source) {
+    state.baseCues = cues.map(function (cue) {
+      return { start: cue.start, end: cue.end, text: cue.text, zh: cue.zh || '', untimed: Boolean(cue.untimed) };
+    });
+    state.baseUntimed = state.baseCues.some(function (cue) {
+      return cue.untimed;
+    });
     state.source = source;
     state.sampleMode = !state.videoId;
+    applyDurationIfPossible();
+    rebuildCues(false);
     loadProgress();
-    state.index = 0;
-    for (var i = 0; i < state.cues.length; i += 1) {
-      if (state.done.indexOf(i) === -1) {
-        state.index = i;
-        break;
-      }
-    }
+    state.index = firstUndoneIndex();
     renderCue();
     updateSourceUi();
     showView('practice');
@@ -276,33 +379,68 @@
       chip.classList.toggle('is-on', chip.getAttribute('data-source') === state.source);
     });
     if (!el.sourceStatus) return;
-    if (state.source === 'auto') el.sourceStatus.textContent = t('sourceAuto') + ' · ' + state.cues.length;
-    else if (state.source === 'paste') el.sourceStatus.textContent = t('statusManual') + ' · ' + state.cues.length;
-    else if (state.source === 'sample') el.sourceStatus.textContent = t('statusSample') + ' · ' + state.cues.length;
-    else el.sourceStatus.textContent = t('noCues');
+    var label =
+      state.source === 'auto'
+        ? t('sourceAuto')
+        : state.source === 'paste'
+        ? t('statusManual')
+        : state.source === 'sample'
+        ? t('statusSample')
+        : t('noCues');
+    el.sourceStatus.textContent = label + ' · ' + state.cues.length;
+  }
+
+  function updateTranslateButton() {
+    if (!el.translateToggle) return;
+    el.translateToggle.setAttribute('aria-pressed', state.translate ? 'true' : 'false');
+    el.translateToggle.textContent = state.translate ? t('translateHide') : t('translateShow');
   }
 
   function renderCue() {
-    var cue = state.cues[state.index];
+    var cue = currentCue();
+    updateTranslateButton();
+
     if (!cue) {
       el.cueText.textContent = t('noCues');
-      el.cueProgress.textContent = '0 / ' + state.cues.length;
+      if (el.cueZh) {
+        el.cueZh.hidden = true;
+        el.cueZh.textContent = '';
+      }
+      el.cueProgress.textContent = '0 / 0';
       el.prevBtn.disabled = true;
       el.nextBtn.disabled = true;
       el.loopBtn.disabled = true;
       el.playBtn.disabled = true;
-      if (el.recordBtn && !state.recording) el.recordBtn.textContent = recordLabel();
+      el.playOriginal.disabled = true;
+      updateRecordingUi();
       return;
     }
+
     el.cueText.textContent = cue.text;
+
+    if (el.cueZh) {
+      if (state.translate) {
+        el.cueZh.hidden = false;
+        el.cueZh.textContent = cue.zh || t('noTranslation');
+        el.cueZh.classList.toggle('is-missing', !cue.zh);
+      } else {
+        el.cueZh.hidden = true;
+      }
+    }
+
     el.cueProgress.textContent = state.index + 1 + ' / ' + state.cues.length;
     el.prevBtn.disabled = state.index === 0;
     el.nextBtn.disabled = false;
     el.loopBtn.disabled = false;
-    el.playBtn.disabled = false;
-    el.playMine.disabled = !state.recordings[state.index];
-    if (el.recordBtn && !state.recording) el.recordBtn.textContent = recordLabel();
+
+    var playable = !cue.untimed;
+    el.playBtn.disabled = !playable;
+    el.playOriginal.disabled = !playable;
+    if (!playable) stickyNotice(t('noTimeline'));
+    else if (el.playerNotice && !el.playerNotice.hidden && el.playerNotice.textContent === t('noTimeline')) hideNotice();
+
     el.videoId.textContent = state.videoId || t('statusSample');
+    updateRecordingUi();
   }
 
   function goTo(index) {
@@ -313,6 +451,7 @@
     }
     state.index = index;
     stopTicker();
+    stopAudio();
     renderCue();
   }
 
@@ -322,8 +461,35 @@
     if (el.recTimer) el.recTimer.textContent = (ms / 1000).toFixed(1) + 's';
   }
 
-  function recordLabel() {
-    return state.recordings[state.index] ? t('reRecord') : t('record');
+  function setPlayState(on) {
+    if (el.playMine) {
+      el.playMine.textContent = on ? t('playing') : t('playMine');
+      el.playMine.classList.toggle('is-playing', on);
+    }
+    if (el.myPlay) {
+      el.myPlay.textContent = on ? t('playing') : t('playMine');
+      el.myPlay.classList.toggle('is-playing', on);
+    }
+  }
+
+  function updateRecordingUi() {
+    var cue = currentCue();
+    var take = state.recordings[state.index];
+
+    if (el.playMine) el.playMine.disabled = !take;
+    if (el.myRec) el.myRec.hidden = !take;
+
+    if (take) {
+      if (el.myDuration) el.myDuration.textContent = (take.ms / 1000).toFixed(1) + 's';
+      if (el.myRef) el.myRef.textContent = cue ? cue.text : '';
+      setPlayState(Boolean(state.audio) && state.audioIndex === state.index && !state.audio.paused);
+    } else {
+      setPlayState(false);
+    }
+
+    if (el.recordBtn && !state.recording && !state.recordingPending) {
+      el.recordBtn.textContent = take ? t('reRecord') : t('record');
+    }
   }
 
   function setRecordingUi(active) {
@@ -332,13 +498,74 @@
     if (el.recArea) el.recArea.classList.toggle('is-recording', active);
     if (el.recordBtn) {
       el.recordBtn.classList.toggle('is-recording', active);
-      el.recordBtn.textContent = active ? t('recordStop') : recordLabel();
+      el.recordBtn.textContent = active
+        ? t('recordStop')
+        : state.recordings[state.index]
+        ? t('reRecord')
+        : t('record');
     }
     if (el.recLabel) el.recLabel.textContent = active ? t('recording') : t('recReady');
     if (!active) updateRecTimer(0);
   }
 
+  function stopAudio() {
+    if (state.audio) {
+      try {
+        state.audio.pause();
+      } catch (err) {
+        /* ignore */
+      }
+    }
+    state.audio = null;
+    state.audioIndex = -1;
+    setPlayState(false);
+  }
+
+  function playMyRecording() {
+    var take = state.recordings[state.index];
+    if (!take) return;
+
+    if (state.audio && state.audioIndex === state.index && !state.audio.paused) {
+      stopAudio();
+      return;
+    }
+
+    stopAudio();
+    var audio = new Audio(take.url);
+    state.audio = audio;
+    state.audioIndex = state.index;
+    setPlayState(true);
+
+    audio.addEventListener('ended', function () {
+      if (state.audio === audio) {
+        state.audio = null;
+        state.audioIndex = -1;
+        setPlayState(false);
+      }
+    });
+    audio.addEventListener('pause', function () {
+      if (state.audio === audio) setPlayState(false);
+    });
+    audio.play().catch(function () {
+      setPlayState(false);
+    });
+  }
+
+  function deleteRecording() {
+    var take = state.recordings[state.index];
+    if (!take) return;
+    stopAudio();
+    try {
+      URL.revokeObjectURL(take.url);
+    } catch (err) {
+      /* ignore */
+    }
+    delete state.recordings[state.index];
+    updateRecordingUi();
+  }
+
   function recordingError(code) {
+    if (el.recError) el.recError.dataset.code = code || '';
     if (code === 'denied') setError(el.recError, t('micDenied'));
     else if (code === 'missing') setError(el.recError, t('micMissing'));
     else setError(el.recError, t('micUnsupported'));
@@ -350,6 +577,7 @@
     state.recordingPending = true;
     if (el.recLabel) el.recLabel.textContent = t('micRequest');
     if (el.recTimer) el.recTimer.textContent = '0.0s';
+
     REC.start({
       maxMs: 999999,
       onTick: function (ms) {
@@ -383,10 +611,10 @@
         state.recordings[index] = { url: result.url, ms: result.ms };
         state.recordCount += 1;
         setRecordingUi(false);
-        el.playMine.disabled = false;
-        el.recLabel.textContent = t('recorded');
+        if (el.recLabel) el.recLabel.textContent = t('recorded');
         if (autoStopped) flashNotice(t('recTooLong'));
         markDone(index);
+        renderCue();
       })
       .catch(function () {
         setRecordingUi(false);
@@ -398,34 +626,16 @@
     else startRecording();
   }
 
-  function playMine() {
-    var rec = state.recordings[state.index];
-    if (!rec) {
-      flashNotice(t('playMineMissing'));
-      return;
-    }
-    if (state.audio) {
-      try {
-        state.audio.pause();
-      } catch (err) {
-        /* ignore */
-      }
-    }
-    state.audio = new Audio(rec.url);
-    state.audio.play().catch(function () {
-      /* autoplay policies: ignore silently */
-    });
-  }
-
   /* ------------------------------------------------------------------ flows */
 
   function startWithVideo(videoId) {
     state.videoId = videoId;
     state.source = 'none';
+    state.baseCues = [];
     state.cues = [];
     state.index = 0;
-    state.sampleMode = false;
     state.sessionStart = Date.now();
+    hideNotice();
     el.videoId.textContent = videoId;
     showView('practice');
     renderCue();
@@ -435,11 +645,11 @@
 
   function startSample() {
     state.videoId = '';
-    state.source = 'sample';
     state.sessionStart = Date.now();
+    hideNotice();
     showView('practice');
     initPlayer('');
-    setCues(SUBS.sampleCues(), 'sample');
+    setBaseCues(SUBS.sampleCues(), 'sample');
   }
 
   function tryAuto(videoId) {
@@ -451,7 +661,7 @@
     SUBS.fetchAuto(videoId, 4000)
       .then(function (cues) {
         if (cues && cues.length) {
-          setCues(cues, 'auto');
+          setBaseCues(cues, 'auto');
         } else {
           if (el.sourceStatus) el.sourceStatus.textContent = t('autoFailed');
           showView('import');
@@ -470,20 +680,22 @@
       setError(el.subsError, t('subsEmpty'));
       return;
     }
+    if (SUBS.isVideoLinkInput(text)) {
+      setError(el.subsError, t('errVideoLink'));
+      return;
+    }
     var cues = SUBS.parseSubtitles(text);
     if (!cues.length) {
       setError(el.subsError, t('subsParseFailed'));
       return;
     }
     setError(el.subsError, '');
-    if (state.player && state.player.getDuration() > 0) {
-      cues = SUBS.rescale(cues, state.player.getDuration());
-    }
-    setCues(cues, 'paste');
+    setBaseCues(cues, 'paste');
   }
 
   function finishSession() {
     stopTicker();
+    stopAudio();
     var sentences = Object.keys(state.sessionDone).length;
     var seconds = Math.max(0, Math.round((Date.now() - state.sessionStart) / 1000));
     el.statSentences.textContent = String(sentences);
@@ -494,10 +706,12 @@
 
   function restart() {
     stopTicker();
+    stopAudio();
     REC.cancel();
     setRecordingUi(false);
     if (state.player && state.player.destroy) state.player.destroy();
     state.player = null;
+    state.baseCues = [];
     state.cues = [];
     state.index = 0;
     state.recordings = {};
@@ -505,14 +719,14 @@
     state.sessionDone = {};
     state.source = 'none';
     state.videoId = '';
-    state.sampleMode = false;
+    state.baseUntimed = false;
     if (el.urlInput) el.urlInput.value = '';
     if (el.subsInput) el.subsInput.value = '';
     if (el.playerPlaceholder) {
       el.playerPlaceholder.hidden = false;
       el.playerPlaceholder.textContent = t('playerLoading');
     }
-    if (el.playerNotice) el.playerNotice.hidden = true;
+    hideNotice();
     updateRecTimer(0);
     showView('home');
   }
@@ -561,19 +775,7 @@
     if (el.usePasted) el.usePasted.addEventListener('click', usePasted);
     if (el.useSample) {
       el.useSample.addEventListener('click', function () {
-        var cues = SUBS.sampleCues();
-        if (!state.videoId) {
-          state.cues = cues;
-          state.source = 'sample';
-          state.sampleMode = true;
-          loadProgress();
-          state.index = 0;
-          renderCue();
-          updateSourceUi();
-          showView('practice');
-        } else {
-          setCues(cues, 'sample');
-        }
+        setBaseCues(SUBS.sampleCues(), 'sample');
       });
     }
     if (el.importBack) {
@@ -581,10 +783,13 @@
         showView(state.cues.length ? 'practice' : 'home');
       });
     }
-    if (el.practiceBack) el.practiceBack.addEventListener('click', function () {
-      stopTicker();
-      showView('home');
-    });
+    if (el.practiceBack) {
+      el.practiceBack.addEventListener('click', function () {
+        stopTicker();
+        stopAudio();
+        showView('home');
+      });
+    }
     if (el.finishBtn) el.finishBtn.addEventListener('click', finishSession);
     if (el.restartBtn) el.restartBtn.addEventListener('click', restart);
 
@@ -595,6 +800,7 @@
       goTo(state.index + 1);
     });
     el.playBtn.addEventListener('click', playCue);
+    el.playOriginal.addEventListener('click', playCue);
     el.loopBtn.addEventListener('click', function () {
       state.loop = !state.loop;
       el.loopBtn.classList.toggle('is-on', state.loop);
@@ -615,38 +821,69 @@
       });
     });
 
+    if (el.sizeSelect) {
+      el.sizeSelect.value = state.size;
+      el.sizeSelect.addEventListener('change', function () {
+        state.size = ['short', 'standard', 'long'].indexOf(el.sizeSelect.value) > -1
+          ? el.sizeSelect.value
+          : 'standard';
+        writeStored(KEY_SIZE, state.size);
+        loadProgress();
+        rebuildCues(true);
+        renderCue();
+      });
+    }
+
+    if (el.translateToggle) {
+      el.translateToggle.addEventListener('click', function () {
+        state.translate = !state.translate;
+        writeStored(KEY_TRANSLATE, state.translate ? '1' : '0');
+        renderCue();
+      });
+    }
+
     Array.prototype.forEach.call(el.sourceChips, function (chip) {
       chip.addEventListener('click', function () {
         var source = chip.getAttribute('data-source');
         if (source === 'auto') tryAuto(state.videoId);
         else if (source === 'paste') showView('import');
-        else if (source === 'sample') {
-          setCues(SUBS.sampleCues(), 'sample');
-        }
+        else if (source === 'sample') setBaseCues(SUBS.sampleCues(), 'sample');
       });
     });
 
     el.recordBtn.addEventListener('click', toggleRecording);
-    el.playMine.addEventListener('click', playMine);
-    el.playOriginal.addEventListener('click', playOriginal);
+    el.playMine.addEventListener('click', playMyRecording);
+    if (el.myPlay) el.myPlay.addEventListener('click', playMyRecording);
+    if (el.myRerecord) el.myRerecord.addEventListener('click', startRecording);
+    if (el.myDelete) el.myDelete.addEventListener('click', deleteRecording);
 
-    Array.prototype.forEach.call(el.langBtns, function (btn) {
-      btn.addEventListener('click', function () {
-        I18N.setLang(btn.getAttribute('data-lang'));
+    if (el.langSelect) {
+      el.langSelect.value = I18N.getLang();
+      el.langSelect.addEventListener('change', function () {
+        I18N.setLang(el.langSelect.value);
       });
-    });
+    }
 
     document.addEventListener('sp:lang', function () {
       updateSourceUi();
-      if (state.recording) setRecordingUi(true);
-      else if (el.recLabel) el.recLabel.textContent = t('recReady');
+      updateTranslateButton();
+      if (el.recLabel) {
+        el.recLabel.textContent = state.recording
+          ? t('recording')
+          : state.recordingPending
+          ? t('micRequest')
+          : t('recReady');
+      }
+      if (el.recError && !el.recError.hidden && el.recError.dataset.code) {
+        recordingError(el.recError.dataset.code);
+      }
       if (!state.player && state.playerFailed && el.playerPlaceholder) {
         el.playerPlaceholder.textContent = state.videoId ? t('playerUnavailable') : t('sampleMode');
       }
-      if (el.playerNotice && !el.playerNotice.hidden) {
-        el.playerNotice.textContent = state.videoId ? t('playerUnavailable') : t('sampleMode');
+      if (el.playerNotice && !el.playerNotice.hidden && currentCue() && currentCue().untimed) {
+        stickyNotice(t('noTimeline'));
       }
-      if (state.cues.length) renderCue();
+      renderCue();
     });
   }
 
@@ -656,6 +893,7 @@
     bindEvents();
     updateRecTimer(0);
     if (el.videoId) el.videoId.textContent = '—';
+    updateTranslateButton();
     renderCue();
   }
 

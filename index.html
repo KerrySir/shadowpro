@@ -20,11 +20,14 @@
         <p class="brand-tag" data-i18n="tagline">Shadow every sentence.</p>
       </div>
     </div>
-    <div class="lang" role="group" aria-label="Language" data-i18n-aria="langLabel">
-      <button type="button" class="lang-btn" data-lang="en">EN</button>
-      <button type="button" class="lang-btn" data-lang="zh">中文</button>
-      <button type="button" class="lang-btn" data-lang="vi">VI</button>
-      <button type="button" class="lang-btn" data-lang="id">ID</button>
+    <div class="lang-field">
+      <label class="sr-only" for="lang-select" data-i18n="langLabel">Language</label>
+      <select id="lang-select" class="lang-select" aria-label="Language" data-i18n-aria="langLabel">
+        <option value="en">English</option>
+        <option value="zh">简体中文</option>
+        <option value="vi">Tiếng Việt</option>
+        <option value="id">Bahasa Indonesia</option>
+      </select>
     </div>
   </header>
 
@@ -142,7 +145,20 @@
 
       <div class="cue-card" id="cue-card">
         <p class="cue-text" id="cue-text">—</p>
+        <p class="cue-zh" id="cue-zh" hidden></p>
         <p class="cue-meta"><span id="cue-progress">0 / 0</span></p>
+      </div>
+
+      <div class="display-opts">
+        <label class="opt-field" for="size-select">
+          <span class="opt-label" data-i18n="sizeLabel">Sentence length</span>
+          <select id="size-select" class="mini-select">
+            <option value="short" data-i18n="sizeShort">Short</option>
+            <option value="standard" data-i18n="sizeStandard">Standard</option>
+            <option value="long" data-i18n="sizeLong">Long</option>
+          </select>
+        </label>
+        <button type="button" class="toggle-btn" id="translate-toggle" aria-pressed="true" data-i18n="translateHide">Hide translation</button>
       </div>
 
       <div class="controls">
@@ -183,6 +199,22 @@
         </div>
         <p class="rec-hint" data-i18n="recHint">Up to 30 seconds per line. Re-recording replaces the previous take.</p>
         <p class="error" id="rec-error" role="alert" hidden></p>
+
+        <div class="my-rec" id="my-rec" hidden>
+          <div class="my-rec-head">
+            <span class="my-rec-title" data-i18n="myRecording">My recording</span>
+            <span class="my-rec-duration" id="my-duration">0.0s</span>
+          </div>
+          <p class="my-rec-ref">
+            <span class="my-rec-label" data-i18n="currentLine">Current line</span>
+            <span class="my-rec-text" id="my-ref"></span>
+          </p>
+          <div class="my-rec-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="my-play" data-i18n="playMine">My recording</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="my-rerecord" data-i18n="reRecord">Re-record</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="my-delete" data-i18n="deleteRecording">Delete</button>
+          </div>
+        </div>
       </section>
     </section>
 

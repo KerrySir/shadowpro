@@ -45,11 +45,35 @@ Three layers, all reachable from the practice view:
 | --- | --- | --- |
 | Auto | Immediately after a link is opened | Calls YouTube's public timedtext endpoints with a 4 s budget. Browsers block most of these requests, so failure is expected and never blocks the UI. |
 | Paste | Chosen manually, or forced when auto fails | Accepts SRT, VTT, YouTube XML export, or plain text (one sentence per line, timings estimated). |
-| Sample | Always available | 24 built-in spoken-English lines with timestamps, so the flow cannot dead-end. |
+| Sample | Always available | 24 built-in spoken-English lines with timestamps and hand-written Chinese translations, so the flow cannot dead-end. |
+
+
+## Practice controls
+
+| Control | Behaviour |
+| --- | --- |
+| Language | Dropdown in the header (English / 简体中文 / Tiếng Việt / Bahasa Indonesia). Applies immediately to every visible label and is stored in `localStorage`. |
+| Sentence length | Short keeps the original subtitle split. Standard merges neighbouring cues to roughly 8–14 words or 6 s; Long to roughly 15–25 words or 10 s. Text is joined with spaces, so no words are dropped, and the current position is kept when you change the setting. |
+| Show / hide translation | Toggles the Chinese line under the English one. The choice is stored in `localStorage`. |
+| Play this line / Original | Seeks to the line and stops at its end. Disabled with an explanation when the cues have no timeline. |
+| Loop | Replays the same line until switched off. |
+| Speed | 0.5× / 0.75× / 1×. |
+| Record | Up to 30 s per line; the take is kept per line. |
+| My recording | Plays the take for the current line (label switches to “Playing…”). Disabled when the line has no take; the state follows the line you are on. |
+| My recording block | Appears once a take exists: length, the current sentence for reference, play, re-record and delete. |
+
+## Subtitle input rules
+
+- **A pasted video link is rejected.** If the paste box contains only a URL, the app says so and stays on the import view instead of creating a one-line subtitle.
+- **Plain text** is split one sentence per line: blank lines and list numbering are removed, and a line containing several sentences is split on `.` `!` `?` `。` `！` `？`.
+- **No timeline means no playback.** Cues parsed from plain text carry no timestamps, so play and original are disabled with an explanation. Once the player reports a duration, timings are estimated from word length and playback becomes available.
+- **Bilingual subtitles are paired.** Adjacent cues with the same timings (one English, one Chinese), or a single cue holding both scripts, become one line with its translation.
+- **No invented translations.** A line without a translation shows “No translation yet / 暂无译文”; nothing is machine-translated on the fly.
 
 ## What this tool does not do
 
 - It does not score pronunciation. There is no score, no accuracy percentage, no grading model.
+- It does not translate subtitles itself: translations come from the sample lesson or from a bilingual SRT/VTT you paste.
 - It does not download or re-host video. Playback happens on YouTube and requires a network that can reach it.
 - It does not upload recordings anywhere. They live in the page and disappear on reload.
 

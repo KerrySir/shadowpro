@@ -664,7 +664,7 @@
       return;
     }
     if (el.sourceStatus) el.sourceStatus.textContent = t('autoTrying');
-    SUBS.fetchAuto(videoId, 4000)
+    SUBS.fetchAuto(videoId, 25000)
       .then(function (cues) {
         if (cues && cues.length) {
           setBaseCues(cues, 'auto');

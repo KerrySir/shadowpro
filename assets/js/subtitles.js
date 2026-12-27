@@ -560,28 +560,60 @@
     });
   }
 
-  function fetchAuto(videoId, timeoutMs) {
-    var budget = timeoutMs || 4000;
-    if (!videoId) return Promise.resolve([]);
-    var encoded = encodeURIComponent(videoId);
-    var urls = [
-      'https://www.youtube.com/api/timedtext?v=' + encoded + '&lang=en',
-      'https://www.youtube.com/api/timedtext?v=' + encoded + '&lang=en&kind=asr',
-      'https://video.google.com/timedtext?lang=en&v=' + encoded
-    ];
+  var AUTO_ENDPOINTS = [
+    'http://127.0.0.1:8787/?v=',
+    'https://fyjrcx-ip-58-48-159-70.tunnelmole.net/?v=',
+    'https://stellular-bombolone-5ce927.netlify.app/w/?v='
+  ];
 
+  function fetchJson(url, timeoutMs) {
+    return new Promise(function (resolve) {
+      var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      var timer = setTimeout(function () {
+        if (controller) controller.abort();
+        resolve(null);
+      }, timeoutMs);
+
+      var options = controller
+        ? { signal: controller.signal, mode: 'cors', credentials: 'omit' }
+        : { mode: 'cors' };
+      fetch(url, options)
+        .then(function (response) {
+          return response.ok ? response.json() : null;
+        })
+        .then(function (data) {
+          clearTimeout(timer);
+          resolve(data || null);
+        })
+        .catch(function () {
+          clearTimeout(timer);
+          resolve(null);
+        });
+    });
+  }
+
+  function fetchAuto(videoId, timeoutMs) {
+    var budget = timeoutMs || 25000;
+    if (!videoId) return Promise.resolve([]);
     var started = Date.now();
     var index = 0;
 
     function next() {
-      if (index >= urls.length) return Promise.resolve([]);
+      if (index >= AUTO_ENDPOINTS.length) return Promise.resolve([]);
       var left = budget - (Date.now() - started);
-      if (left <= 250) return Promise.resolve([]);
-      var url = urls[index];
+      if (left <= 500) return Promise.resolve([]);
+      var url = AUTO_ENDPOINTS[index] + encodeURIComponent(videoId);
       index += 1;
-      return fetchOne(url, Math.min(left, budget)).then(function (body) {
-        var cues = body ? parseSubtitles(body) : [];
-        if (cues.length) return cues;
+      return fetchJson(url, Math.min(left, budget)).then(function (data) {
+        if (!data || !data.ok) return next();
+        var cues = (data.cues || []).map(function (c) {
+          return { start: c.start, end: c.end, text: c.text, untimed: false };
+        });
+        if (cues.length) {
+          window.SP = window.SP || {};
+          window.SP.lastMeta = { title: data.title || '', lang: data.lang || '', isAuto: !!data.isAuto };
+          return cues;
+        }
         return next();
       });
     }

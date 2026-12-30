@@ -1,4 +1,4 @@
-/* ShadowPro application: views, cue pipeline, playback, recording, progress. */
+/* SayFlow application: views, cue pipeline, playback, recording, progress. */
 (function () {
   'use strict';
 
@@ -54,8 +54,17 @@
     recordingPending: false,
     sessionStart: Date.now(),
     ticker: null,
+    followTimer: null,
+    lastTime: -1,
+    lastTick: 0,
     audio: null,
     audioIndex: -1,
+    asrText: '',
+    asrLive: '',
+    asr: null,
+    asrWant: false,
+    asrRestarts: 0,
+    asrSupported: Boolean(window.SpeechRecognition || window.webkitSpeechRecognition),
     noticeTimer: null
   };
 
@@ -109,6 +118,10 @@
     el.myRec = $('my-rec');
     el.myDuration = $('my-duration');
     el.myRef = $('my-ref');
+    el.myAsr = $('my-asr');
+    el.myAsrLabel = $('my-asr-label');
+    el.myAsrText = $('my-asr-text');
+    el.myAsrInput = $('my-asr-input');
     el.myPlay = $('my-play');
     el.myRerecord = $('my-rerecord');
     el.myDelete = $('my-delete');
@@ -284,6 +297,9 @@
       .then(function (player) {
         state.player = player;
         state.playerFailed = false;
+        state.lastTime = -1;
+        state.lastTick = 0;
+        startFollow();
         if (el.playerPlaceholder) el.playerPlaceholder.hidden = true;
         applyRate();
         if (applyDurationIfPossible()) {
@@ -299,6 +315,56 @@
           el.playerPlaceholder.textContent = t('playerUnavailable');
         }
       });
+  }
+
+  /* 时间轴跟随：播放或拖动进度条后，字幕与译文都按视频真实时间刷新 */  function startFollow() {
+    if (state.followTimer) return;
+    state.followTimer = setInterval(function () {
+      var player = state.player;
+      if (!player) {
+        state.lastTime = -1;
+        state.lastTick = 0;
+        return;
+      }
+      var time = player.getTime();
+      if (typeof time !== 'number' || !isFinite(time)) return;
+      var playingState = player.getState ? player.getState() : 0;
+      var now = Date.now();
+      var elapsed = state.lastTick ? (now - state.lastTick) / 1000 : 0.2;
+      state.lastTick = now;
+      var prev = state.lastTime;
+      state.lastTime = time;
+      if (!state.cues.length) return;
+
+      var jumped = false;
+      if (prev >= 0) {
+        var delta = time - prev;
+        if (Math.abs(delta) < 0.001) return;
+        jumped = Math.abs(delta - elapsed * (state.rate || 1)) > 1.2;
+      }
+
+      var index = indexAtTime(time);
+      if (index < 0 || index >= state.cues.length) return;
+
+      if (jumped) {
+        /* 用户拖动进度条：丢弃旧的逐句追踪，立刻按新时间点刷新原文+译文+录音区 */
+        stopAudio();
+        stopTicker();
+        state.index = index;
+        renderCue();
+        saveProgress();
+        if (state.loop && playingState === 1) startTicker();
+        return;
+      }
+
+      if (index === state.index) return;
+
+      stopTicker();
+      state.index = index;
+      renderCue();
+      saveProgress();
+      if (state.loop && playingState === 1) startTicker();
+    }, 200);
   }
 
   function stopTicker() {
@@ -427,8 +493,22 @@
     if (el.cueZh) {
       if (state.translate) {
         el.cueZh.hidden = false;
-        el.cueZh.textContent = cue.zh || t('noTranslation');
-        el.cueZh.classList.toggle('is-missing', !cue.zh);
+        var zhText = cue.zhFrom === cue.text ? cue.zh || '' : '';
+        if (zhText) {
+          el.cueZh.textContent = zhText;
+          el.cueZh.classList.remove('is-missing', 'is-pending');
+        } else {
+          el.cueZh.textContent = t('translating');
+          el.cueZh.classList.remove('is-missing');
+          el.cueZh.classList.add('is-pending');
+          if (window.SP && window.SP.net && window.SP.net.ensureZh) {
+            window.SP.net.ensureZh(cue, null, function (value) {
+              if (!state.translate || !value || currentCue() !== cue) return;
+              el.cueZh.textContent = value;
+              el.cueZh.classList.remove('is-pending', 'is-missing');
+            });
+          }
+        }
       } else {
         el.cueZh.hidden = true;
       }
@@ -467,6 +547,113 @@
     if (el.recTimer) el.recTimer.textContent = (ms / 1000).toFixed(1) + 's';
   }
 
+  /* ---- 录音转写：把"你实际说出口的内容"和参考原句分开 ---- */
+
+  function asrLang() {
+    var cue = currentCue();
+    var text = cue && cue.text ? cue.text : '';
+    var map = { en: 'en-US', zh: 'zh-CN', vi: 'vi-VN', id: 'id-ID' };
+    if (text && !/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(text)) return 'en-US';
+    return map[I18N.getLang()] || 'en-US';
+  }
+
+  function stopAsr() {
+    state.asrWant = false;
+    var rec = state.asr;
+    state.asr = null;
+    if (rec) {
+      try {
+        rec.onend = null;
+        rec.onresult = null;
+        rec.onerror = null;
+        rec.stop();
+      } catch (err) {
+        /* ignore */
+      }
+    }
+  }
+
+  function startAsr() {
+    stopAsr();
+    state.asrText = '';
+    state.asrLive = '';
+    state.asrRestarts = 0;
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return;
+    try {
+      var rec = new SR();
+      rec.lang = asrLang();
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+      rec.onresult = function (event) {
+        var settled = '';
+        var pending = '';
+        for (var i = event.resultIndex; i < event.results.length; i += 1) {
+          var result = event.results[i];
+          var piece = result[0] && result[0].transcript ? result[0].transcript : '';
+          if (result.isFinal) settled += ' ' + piece;
+          else pending += ' ' + piece;
+        }
+        if (settled) state.asrText = (state.asrText + settled).replace(/\s+/g, ' ').trim();
+        state.asrLive = pending.replace(/\s+/g, ' ').trim();
+        renderAsr();
+      };
+      rec.onerror = function (event) {
+        var code = event && event.error ? event.error : '';
+        if (code === 'not-allowed' || code === 'service-not-allowed' || code === 'audio-capture') {
+          state.asrWant = false;
+          state.asrSupported = false;
+        }
+      };
+      rec.onend = function () {
+        if (!state.asrWant || !state.recording) return;
+        if (state.asrRestarts >= 12) return;
+        state.asrRestarts += 1;
+        try {
+          rec.start();
+        } catch (err) {
+          /* 识别重启失败时保持已获得的结果 */
+        }
+      };
+      state.asrWant = true;
+      state.asr = rec;
+      rec.start();
+    } catch (err) {
+      state.asr = null;
+      state.asrWant = false;
+    }
+  }
+
+  function renderAsr() {
+    if (!el.myAsr) return;
+    var take = state.recordings[state.index];
+    if (!take) {
+      el.myAsr.hidden = true;
+      if (el.myAsrText) el.myAsrText.textContent = '';
+      return;
+    }
+    var playing = Boolean(state.audio) && state.audioIndex === state.index && !state.audio.paused;
+    var heard = (take.asr || '').trim();
+    var live = state.recording && state.asrLive ? state.asrLive.trim() : '';
+    var body = live || heard;
+    var hint = '';
+    if (!body) {
+      hint = take.asrPending ? t('asrPending') : take.asrMissing ? t('asrNone') : t('asrMissing');
+    }
+
+    el.myAsr.hidden = false;
+    if (el.myAsrText) el.myAsrText.textContent = hint;
+    if (el.myAsrInput && document.activeElement !== el.myAsrInput) {
+      el.myAsrInput.value = body;
+    }
+    if (el.myAsrInput) el.myAsrInput.placeholder = t('asrEditHint');
+    el.myAsr.classList.toggle('is-live', Boolean(live));
+    el.myAsr.classList.toggle('is-missing', !body);
+    el.myAsr.classList.toggle('is-pending', Boolean(take.asrPending && !body));
+    if (el.myAsrLabel) el.myAsrLabel.textContent = playing ? t('asrPlaying') : t('asrLabel');
+  }
+
   function setPlayState(on) {
     if (el.playMine) {
       el.playMine.textContent = on ? t('playing') : t('playMine');
@@ -476,6 +663,7 @@
       el.myPlay.textContent = on ? t('playing') : t('playMine');
       el.myPlay.classList.toggle('is-playing', on);
     }
+    renderAsr();
   }
 
   function updateRecordingUi() {
@@ -489,8 +677,10 @@
       if (el.myDuration) el.myDuration.textContent = (take.ms / 1000).toFixed(1) + 's';
       if (el.myRef) el.myRef.textContent = cue ? cue.text : '';
       setPlayState(Boolean(state.audio) && state.audioIndex === state.index && !state.audio.paused);
+      renderAsr();
     } else {
       setPlayState(false);
+      renderAsr();
     }
 
     if (el.recordBtn && !state.recording && !state.recordingPending) {
@@ -594,6 +784,14 @@
       .then(function () {
         state.recordingPending = false;
         setRecordingUi(true);
+        startAsr();
+        if (window.SP && window.SP.pcm && REC.currentStream) {
+          try {
+            window.SP.pcm.start(REC.currentStream());
+          } catch (err) {
+            /* 采集失败不影响原有录音 */
+          }
+        }
       })
       .catch(function (err) {
         state.recordingPending = false;
@@ -614,15 +812,47 @@
             /* ignore */
           }
         }
-        state.recordings[index] = { url: result.url, ms: result.ms };
+        var heard = (state.asrText || '').trim();
+        var wav = window.SP && window.SP.pcm ? window.SP.pcm.stop() : null;
+        stopAsr();
+        state.asrLive = '';
+        var take = {
+          url: result.url,
+          ms: result.ms,
+          asr: heard,
+          asrMissing: !heard,
+          asrPending: Boolean(wav) && !heard
+        };
+        state.recordings[index] = take;
         state.recordCount += 1;
         setRecordingUi(false);
         if (el.recLabel) el.recLabel.textContent = t('recorded');
         if (autoStopped) flashNotice(t('recTooLong'));
         markDone(index);
         renderCue();
+        if (wav && window.SP && window.SP.net && window.SP.net.asr) {
+          window.SP.net
+            .asr(wav, asrLang())
+            .then(function (text) {
+              take.asrPending = false;
+              if (text) {
+                take.asr = text;
+                take.asrMissing = false;
+              } else if (!take.asr) {
+                take.asrMissing = true;
+              }
+              renderAsr();
+            })
+            .catch(function () {
+              take.asrPending = false;
+              if (!take.asr) take.asrMissing = true;
+              renderAsr();
+            });
+        }
       })
       .catch(function () {
+        if (window.SP && window.SP.pcm) window.SP.pcm.stop();
+        stopAsr();
         setRecordingUi(false);
       });
   }
@@ -664,11 +894,22 @@
       return;
     }
     if (el.sourceStatus) el.sourceStatus.textContent = t('autoTrying');
-    SUBS.fetchAuto(videoId, 25000)
+    SUBS.fetchAuto(videoId, 32000)
       .then(function (cues) {
         if (cues && cues.length) {
           setBaseCues(cues, 'auto');
         } else {
+          var ae = (window.SP && window.SP.autoError) || null;
+          var am = ae && ae.message ? String(ae.message) : '';
+          if (!am) {
+            flashNotice('No captions on this video. 该视频没有可用字幕。');
+          } else if (/429|Too Many Requests/i.test(am)) {
+            flashNotice('YouTube 暂时限流，请等 1-2 分钟再试。');
+          } else if (/unavailable|not available/i.test(am)) {
+            flashNotice('该视频不可用，请换一个链接。');
+          } else {
+            flashNotice('自动字幕失败：' + am);
+          }
           markAutoUnavailable();
           showView('import');
           setError(el.subsError, '');
@@ -789,6 +1030,7 @@
   function restart() {
     stopTicker();
     stopAudio();
+    stopAsr();
     REC.cancel();
     setRecordingUi(false);
     if (state.player && state.player.destroy) state.player.destroy();
@@ -945,6 +1187,15 @@
     if (el.myPlay) el.myPlay.addEventListener('click', playMyRecording);
     if (el.myRerecord) el.myRerecord.addEventListener('click', startRecording);
     if (el.myDelete) el.myDelete.addEventListener('click', deleteRecording);
+    if (el.myAsrInput) {
+      el.myAsrInput.addEventListener('input', function () {
+        var take = state.recordings[state.index];
+        if (!take) return;
+        take.asr = el.myAsrInput.value;
+        take.asrMissing = !take.asr.trim();
+        el.myAsr.classList.toggle('is-missing', !take.asr.trim());
+      });
+    }
 
     if (el.langSelect) {
       el.langSelect.value = I18N.getLang();
@@ -960,6 +1211,7 @@
         updateSourceUi();
       }
       updateTranslateButton();
+      renderAsr();
       if (el.recLabel) {
         el.recLabel.textContent = state.recording
           ? t('recording')
@@ -995,4 +1247,79 @@
   } else {
     init();
   }
+
+  /* 诊断钩子：便于自动化验收进度同步与译文刷新 */
+  window.SP = window.SP || {};
+  window.SP.debug = {
+    seek: function (seconds) {
+      if (state.player) state.player.seek(seconds);
+    },
+    play: function () {
+      if (state.player) state.player.play();
+    },
+    playerState: function () {
+      return state.player && state.player.getState ? state.player.getState() : -1;
+    },
+    fakeTime: function (seconds) {
+      if (!state.player) return false;
+      if (!state.player.__origGetTime) state.player.__origGetTime = state.player.getTime;
+      state.player.getTime = function () {
+        return seconds;
+      };
+      return true;
+    },
+    realTime: function () {
+      if (state.player && state.player.__origGetTime) {
+        state.player.getTime = state.player.__origGetTime;
+        delete state.player.__origGetTime;
+      }
+    },
+    snapshot: function () {
+      return {
+        index: state.index,
+        time: state.player ? state.player.getTime() : -1,
+        cue: el.cueText ? el.cueText.textContent : '',
+        zh: el.cueZh ? el.cueZh.textContent : '',
+        zhHidden: el.cueZh ? el.cueZh.hidden : true,
+        translate: state.translate,
+        loop: state.loop,
+        cues: state.cues.length,
+        asr: el.myAsrInput ? el.myAsrInput.value : ''
+      };
+    },
+    translateOff: function () {
+      state.translate = false;
+    },
+    cueAt: function (seconds) {
+      var i = indexAtTime(seconds);
+      var cue = state.cues[i];
+      if (!cue) return null;
+      return { index: i, start: cue.start, end: cue.end, text: cue.text || '', zh: cue.zh || cue.zhFrom || '' };
+    },
+    cueCount: function () {
+      return state.cues.length;
+    },
+    stubTime: function (seconds) {
+      if (window.SP.debug.__setStubTime) window.SP.debug.__setStubTime(seconds);
+      return true;
+    },
+    useStub: function () {
+      var t = 0;
+      window.SP.debug.__setStubTime = function (seconds) { t = Number(seconds) || 0; };
+      state.player = {
+        __stub: true,
+        getTime: function () { return t; },
+        getState: function () { return 1; },
+        seek: function (s) { t = Number(s) || 0; return Promise.resolve(true); },
+        play: function () {},
+        pause: function () {},
+        setRate: function () {},
+        getDuration: function () { return 780; }
+      };
+      state.lastTime = -1;
+      state.lastTick = 0;
+      startFollow();
+      return true;
+    }
+  };
 })();

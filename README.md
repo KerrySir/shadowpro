@@ -1,4 +1,4 @@
-# ShadowPro
+# SayFlow
 
 Paste a YouTube link, shadow every sentence. Sentence-by-sentence playback, your own recording, A/B against the original. No account, no server, no AI scoring.
 

@@ -219,6 +219,9 @@
     start: start,
     stop: stop,
     isRecording: isRecording,
+    currentStream: function () {
+      return state.stream;
+    },
     cancel: cancel
   };
 })();

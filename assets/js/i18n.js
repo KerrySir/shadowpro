@@ -1,10 +1,10 @@
-/* ShadowPro UI strings: English, 简体中文, Tiếng Việt, Bahasa Indonesia. */
+/* SayFlow UI strings: English, 简体中文, Tiếng Việt, Bahasa Indonesia. */
 (function () {
   'use strict';
 
   var DICT = {
     en: {
-      tagline: 'Shadow every sentence.',
+      tagline: 'Speak naturally. Build your flow.',
       langLabel: 'Language',
       homeEyebrow: 'Sentence-by-sentence shadowing',
       hero: 'Paste a YouTube link, shadow every sentence',
@@ -78,7 +78,14 @@
       translateHide: 'Hide translation',
       noTranslation: 'No translation yet',
       myRecording: 'My recording',
-      currentLine: 'Current line',
+      currentLine: 'Reference line',
+      asrLabel: 'What you said',
+      asrPlaying: 'Playing your take · what you said',
+      asrNone: 'No speech recognised in that take',
+      asrMissing: 'Speech recognition is not available in this browser',
+      asrEditHint: 'Type what you actually said (editable)',
+    translating: 'Translating…',
+    asrPending: 'Transcribing your take…',
       playing: 'Playing…',
       deleteRecording: 'Delete',
       playMine: 'My recording',
@@ -114,7 +121,7 @@
     },
 
     zh: {
-      tagline: '逐句跟读，一句一句来。',
+      tagline: 'Speak naturally. Build your flow.',
       langLabel: '语言',
       homeEyebrow: '逐句影子跟读',
       hero: '粘贴 YouTube 链接，逐句跟读',
@@ -188,7 +195,14 @@
       translateHide: '隐藏翻译',
       noTranslation: '暂无译文',
       myRecording: '我的录音',
-      currentLine: '当前句',
+      currentLine: '参考原句',
+      asrLabel: '我实际说的',
+      asrPlaying: '正在播放我的录音 · 我实际说的',
+      asrNone: '这段录音没有识别到语音',
+      asrMissing: '当前浏览器不支持语音识别',
+      asrEditHint: '手动写下你实际说的内容（可编辑）',
+    translating: '翻译中…',
+    asrPending: '正在识别你的录音…',
       playing: '播放中…',
       deleteRecording: '删除',
       playMine: '我的录音',
@@ -224,7 +238,7 @@
     },
 
     vi: {
-      tagline: 'Shadow từng câu.',
+      tagline: 'Speak naturally. Build your flow.',
       langLabel: 'Ngôn ngữ',
       homeEyebrow: 'Luyện shadow từng câu',
       hero: 'Dán liên kết YouTube, shadow từng câu',
@@ -298,7 +312,14 @@
       translateHide: 'Ẩn bản dịch',
       noTranslation: 'Chưa có bản dịch',
       myRecording: 'Bản ghi của tôi',
-      currentLine: 'Câu hiện tại',
+      currentLine: 'Câu gốc tham chiếu',
+      asrLabel: 'Điều bạn đã nói',
+      asrPlaying: 'Đang phát bản ghi · điều bạn đã nói',
+      asrNone: 'Không nhận dạng được giọng nói trong bản ghi này',
+      asrMissing: 'Trình duyệt này không hỗ trợ nhận dạng giọng nói',
+      asrEditHint: 'Gõ điều bạn thực sự đã nói',
+    translating: 'Đang dịch…',
+    asrPending: 'Đang nhận dạng bản ghi…',
       playing: 'Đang phát…',
       deleteRecording: 'Xóa',
       playMine: 'Bản ghi của tôi',
@@ -334,7 +355,7 @@
     },
 
     id: {
-      tagline: 'Shadow setiap kalimat.',
+      tagline: 'Speak naturally. Build your flow.',
       langLabel: 'Bahasa',
       homeEyebrow: 'Latihan shadowing per kalimat',
       hero: 'Tempel tautan YouTube, shadow setiap kalimat',
@@ -408,7 +429,14 @@
       translateHide: 'Sembunyikan terjemahan',
       noTranslation: 'Belum ada terjemahan',
       myRecording: 'Rekaman saya',
-      currentLine: 'Kalimat saat ini',
+      currentLine: 'Kalimat acuan',
+      asrLabel: 'Yang Anda ucapkan',
+      asrPlaying: 'Memutar rekaman · yang Anda ucapkan',
+      asrNone: 'Tidak ada suara yang dikenali pada rekaman ini',
+      asrMissing: 'Peramban ini tidak mendukung pengenalan suara',
+      asrEditHint: 'Tulis apa yang benar-benar Anda ucapkan',
+    translating: 'Menerjemahkan…',
+    asrPending: 'Mentranskripsi rekaman…',
       playing: 'Memutar…',
       deleteRecording: 'Hapus',
       playMine: 'Rekaman saya',

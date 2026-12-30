@@ -27,7 +27,7 @@
 
       var timer = setTimeout(function () {
         finish(false);
-      }, timeoutMs || 6000);
+      }, timeoutMs || 12000);
 
       var previous = window.onYouTubeIframeAPIReady;
       window.onYouTubeIframeAPIReady = function () {
@@ -47,6 +47,11 @@
         finish(false);
       };
       document.head.appendChild(script);
+    });
+
+    apiPromise = apiPromise.then(function (ok) {
+      if (!ok) apiPromise = null;
+      return ok;
     });
 
     return apiPromise;
@@ -90,6 +95,9 @@
           reject(new Error('ready-timeout'));
         }, options.readyTimeout || 8000);
 
+        var seekTimer = null;
+        var seekToken = 0;
+
         var playerVars = {
           enablejsapi: 1,
           rel: 0,
@@ -109,11 +117,44 @@
                 clearTimeout(readyTimer);
                 resolve({
                   seek: function (seconds) {
-                    try {
-                      instance.seekTo(Math.max(0, seconds), true);
-                    } catch (err) {
-                      /* ignore */
+                    var target = Math.max(0, seconds);
+                    var tries = 0;
+                    seekToken += 1;
+                    var myToken = seekToken;
+                    /* 新 seek 必须作废旧重试定时器，否则旧目标会把时间轴拉回去 */
+                    if (seekTimer) {
+                      clearInterval(seekTimer);
+                      seekTimer = null;
                     }
+                    function fire() {
+                      try {
+                        instance.seekTo(target, true);
+                      } catch (err) {
+                        /* ignore */
+                      }
+                    }
+                    fire();
+                    /* 播放器在缓冲/暂停态会丢弃 seekTo，重试直到时间轴跟上目标 */
+                    seekTimer = setInterval(function () {
+                      if (myToken !== seekToken) {
+                        clearInterval(seekTimer);
+                        seekTimer = null;
+                        return;
+                      }
+                      tries += 1;
+                      var current = 0;
+                      try {
+                        current = Number(instance.getCurrentTime()) || 0;
+                      } catch (err) {
+                        current = 0;
+                      }
+                      if (Math.abs(current - target) <= 2.5 || tries >= 6) {
+                        clearInterval(seekTimer);
+                        seekTimer = null;
+                        return;
+                      }
+                      fire();
+                    }, 800);
                   },
                   play: function () {
                     try {

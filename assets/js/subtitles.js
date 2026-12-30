@@ -77,8 +77,27 @@
       .replace(/&amp;/g, '&');
   }
 
+  /* YouTube 自动字幕会把 cue 定位串（align:start position:0% …）混进正文，必须先剥掉 */
+  var CUE_SETTING_KEY = '(?:align|position|line|size|region|vertical|anchor|snapToLines|margin)';
+  var CUE_SETTING_LEADING = new RegExp('^(?:' + CUE_SETTING_KEY + '\\s*:\\s*\\S+\\s*)+', 'i');
+  var CUE_SETTING_INLINE = new RegExp('\\b' + CUE_SETTING_KEY + '\\s*:\\s*(?:\\d{1,3}(?:\\.\\d+)?%?|start|end|center|middle|left|right|top|bottom|ltr|rtl|auto)(?![\\w%.])', 'gi');
+  var CUE_SETTING_ONLY = new RegExp('^(?:' + CUE_SETTING_KEY + '\\s*:\\s*\\S+\\s*)+$', 'i');
+
+  function stripCueSettings(text) {
+    var out = String(text);
+    var guard = 0;
+    while (guard < 4 && CUE_SETTING_LEADING.test(out)) {
+      out = out.replace(CUE_SETTING_LEADING, '');
+      guard += 1;
+    }
+    out = out.replace(CUE_SETTING_INLINE, ' ');
+    return out;
+  }
+
   function stripTags(text) {
-    return decodeEntities(String(text).replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim();
+    return stripCueSettings(decodeEntities(String(text).replace(/<[^>]*>/g, '')))
+      .replace(/\s+/g, ' ')
+      .trim();
   }
 
   function isCjk(text) {
@@ -151,7 +170,13 @@
       var end = parseTimestamp(endRaw);
       if (!isFinite(start) || !isFinite(end) || end <= start) return;
 
-      var bodyLines = lines.slice(timingIndex + 1).map(stripTags).filter(Boolean);
+      var bodyLines = lines
+        .slice(timingIndex + 1)
+        .filter(function (line) {
+          return !CUE_SETTING_ONLY.test(line.trim());
+        })
+        .map(stripTags)
+        .filter(Boolean);
       if (!bodyLines.length) return;
 
       var parts = splitForTranslation(bodyLines);
@@ -560,11 +585,56 @@
     });
   }
 
-  var AUTO_ENDPOINTS = [
-    'http://127.0.0.1:8787/?v=',
-    'https://fyjrcx-ip-58-48-159-70.tunnelmole.net/?v=',
-    'https://stellular-bombolone-5ce927.netlify.app/w/?v='
+  var DEFAULT_TUNNEL = 'https://8mxgrp-ip-58-48-159-70.tunnelmole.net';
+  var CLOUD_ENDPOINT = '/.netlify/functions/tr?v=';
+  var STATIC_ENDPOINTS = [
+    'http://127.0.0.1:8787/?v='
   ];
+  var TUNNEL_CONFIG_URL = '/tunnel.json';
+  var TUNNEL_KEY = 'sp.tunnelBase';
+
+  function isLocalPage() {
+    var h = location.hostname;
+    if (/^(localhost|127\.0\.0\.1|0\.0\.0\.0)$/.test(h)) return true;
+    /* 局域网直连（手机与电脑同 Wi-Fi）同样可用本机代理 */
+    return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h);
+  }
+
+  function localProxyEndpoint() {
+    return 'http://' + location.hostname + ':8790/?v=';
+  }
+
+  function loadTunnelConfig(timeoutMs) {
+    var cached = '';
+    try { cached = localStorage.getItem(TUNNEL_KEY) || ''; } catch (e) { cached = ''; }
+    if (cached) {
+      window.SP = window.SP || {};
+      window.SP.tunnelBase = cached;
+    }
+    return fetchJson(TUNNEL_CONFIG_URL, timeoutMs || 3500).then(function (cfg) {
+      var b = cfg && cfg.base ? String(cfg.base).replace(/\/+$/, '') : '';
+      if (b) {
+        window.SP = window.SP || {};
+        window.SP.tunnelBase = b;
+        try { localStorage.setItem(TUNNEL_KEY, b); } catch (e) {}
+      }
+      return b || cached;
+    }).catch(function () { return cached; });
+  }
+
+  function buildEndpoints() {
+    var list = [];
+    function push(x) {
+      if (x && list.indexOf(x) === -1) list.push(x);
+    }
+    if (window.SP && window.SP.tunnelBase) {
+      push(String(window.SP.tunnelBase).replace(/\/+$/, '') + '/?v=');
+    }
+    push(DEFAULT_TUNNEL + '/?v=');
+    if (isLocalPage()) push(localProxyEndpoint());
+    if (location.protocol === 'http:' || location.protocol === 'https:') push(CLOUD_ENDPOINT);
+    return list;
+  }
 
   function fetchJson(url, timeoutMs) {
     return new Promise(function (resolve) {
@@ -593,32 +663,41 @@
   }
 
   function fetchAuto(videoId, timeoutMs) {
-    var budget = timeoutMs || 25000;
     if (!videoId) return Promise.resolve([]);
-    var started = Date.now();
-    var index = 0;
+    var budget = timeoutMs || 32000;
+    var PER_TRY = 12000;
 
-    function next() {
-      if (index >= AUTO_ENDPOINTS.length) return Promise.resolve([]);
-      var left = budget - (Date.now() - started);
-      if (left <= 500) return Promise.resolve([]);
-      var url = AUTO_ENDPOINTS[index] + encodeURIComponent(videoId);
-      index += 1;
-      return fetchJson(url, Math.min(left, budget)).then(function (data) {
-        if (!data || !data.ok) return next();
-        var cues = (data.cues || []).map(function (c) {
-          return { start: c.start, end: c.end, text: c.text, untimed: false };
+    return loadTunnelConfig(1200).catch(function () {}).then(function () {
+      var endpoints = buildEndpoints();
+      var started = Date.now();
+      var index = 0;
+
+      function next() {
+        if (index >= endpoints.length) return Promise.resolve([]);
+        var left = budget - (Date.now() - started);
+        if (left <= 800) return Promise.resolve([]);
+        var url = endpoints[index] + encodeURIComponent(videoId);
+        index += 1;
+        return fetchJson(url, Math.min(PER_TRY, left)).then(function (data) {
+          if (data && data.ok === false) {
+            window.SP = window.SP || {};
+            window.SP.autoError = { code: data.code || '', message: data.message || '', videoId: videoId };
+          }
+          if (!data || !data.ok) return next();
+          var cues = (data.cues || []).map(function (c) {
+            return { start: c.start, end: c.end, text: c.text, untimed: false };
+          });
+          if (cues.length) {
+            window.SP = window.SP || {};
+            window.SP.lastMeta = { title: data.title || '', lang: data.lang || '', isAuto: !!data.isAuto };
+            return cues;
+          }
+          return next();
         });
-        if (cues.length) {
-          window.SP = window.SP || {};
-          window.SP.lastMeta = { title: data.title || '', lang: data.lang || '', isAuto: !!data.isAuto };
-          return cues;
-        }
-        return next();
-      });
-    }
+      }
 
-    return next().catch(function () {
+      return next();
+    }).catch(function () {
       return [];
     });
   }
